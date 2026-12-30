@@ -1,0 +1,60 @@
+name: MatchLab CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-lint-typecheck-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: matchlab
+          POSTGRES_PASSWORD: matchlab_secret
+          POSTGRES_DB: matchlab_test
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Backend Dependencies
+        working-directory: ./backend
+        run: |
+          pip install --upgrade pip
+          pip install ".[dev]"
+      - name: Ruff Linter & Formatter Check
+        working-directory: ./backend
+        run: |
+          ruff check .
+      - name: Mypy Strict Type Check
+        working-directory: ./backend
+        run: |
+          mypy --strict app tests scripts
+      - name: Run Unit Tests & 10k-Candidate Benchmark (<200ms)
+        working-directory: ./backend
+        run: |
+          pytest -v
+          python3 scripts/seed.py --benchmark-only
+
+  frontend-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install & Typecheck Frontend
+        working-directory: ./frontend
+        run: |
+          npm install
+          npm run typecheck
